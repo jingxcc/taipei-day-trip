@@ -29,6 +29,7 @@ MESSAGES = {
     "order_get_failed": "訂單資料取得失敗，請稍後再試",
     "invalid_request": "請提供正確的付款資料",
     "booking_not_found": "找不到這筆預訂",
+    "booking_expired": "行程日期已過，請重新預訂",
     "payment_blocked": "這筆預訂已有處理中的付款或已付款訂單",
     "payment_pending": "付款結果尚未確認，請勿重新付款",
     "payment_succeeded": "付款成功",
@@ -194,6 +195,9 @@ def create_order_and_pay(login_data):
             if booking is None:
                 my_conn.rollback()
                 return jsonify({"error": True, "message": MESSAGES["booking_not_found"]}), 404
+            if booking["visit_date"] < datetime.now(BUSINESS_TIMEZONE).date():
+                my_conn.rollback()
+                return jsonify({"error": True, "message": MESSAGES["booking_expired"]}), 400
             amount = to_tappay_amount(booking["order_price"])
 
             my_cursor.execute(
