@@ -135,7 +135,7 @@ def get_booking(login_data):
             my_conn.close()
     
 
-# booking page
+# checkout page
 @booking_bp.route("/api/booking/<int:booking_id>", methods=["GET"])
 @login_required
 def get_booking_by_id(login_data, booking_id):
@@ -145,7 +145,8 @@ def get_booking_by_id(login_data, booking_id):
         sql = "SELECT b.id AS booking_id, a.id AS attraction_id, \
                     a.attraction_name, a.address, \
                     b.visit_date, \
-                    bp.time, bp.price, i.url AS image_url \
+                    bp.time, bp.price, i.url AS image_url, \
+                    o.order_no, o.order_status \
                 FROM booking b \
                 LEFT JOIN attraction a ON b.attraction_id = a.id \
                 LEFT JOIN booking_price bp ON b.booking_price_id = bp.id \
@@ -157,6 +158,8 @@ def get_booking_by_id(login_data, booking_id):
                     ON first_image.attraction_id = a.id \
                 LEFT JOIN image_url i \
                     ON i.id = first_image.image_id \
+                LEFT JOIN `order` o \
+                    ON o.booking_id = b.id AND o.user_id = b.user_id \
                 WHERE b.id = %s AND b.user_id = %s"
         my_cursor.execute(sql, (booking_id, login_data["data"]["id"]))
         result = my_cursor.fetchone()
@@ -184,6 +187,10 @@ def get_booking_by_id(login_data, booking_id):
             "date": result["visit_date"].isoformat(),
             "time": result["time"],
             "price": int(result["price"]),
+            "order": {
+                "number": result["order_no"],
+                "status": result["order_status"],
+            } if result["order_no"] is not None else None,
         }}), 200
     
     except Exception as err:

@@ -31,6 +31,7 @@ async function fetchBookingById() {
     const response = await fetch(apiUrl, {
       method: "GET",
       headers: getAuthHeaders(),
+      cache: "no-store",
     });
     const result = await response.json();
 
@@ -102,6 +103,7 @@ async function displayBookingData() {
         bookingData["data"]["attraction"]["address"];
 
       confirmTotal.textContent = formatPrice(bookingData["data"]["price"]);
+      return bookingData.data;
     } else {
       mainContent.classList.add("hidden");
       footer.classList.add("booking-footer--empty");
@@ -117,6 +119,7 @@ async function displayBookingData() {
     document.getElementById("bookingErrorMessage").textContent =
       error.message || BOOKING_ERROR_MESSAGES.default;
   }
+  return null;
 }
 
 async function displayUserData() {
@@ -151,5 +154,5 @@ function displayCardDemoData() {
 
 loginInfo = await checkLogInStatus();
 displayUserData();
-displayBookingData();
 displayCardDemoData();
+export const checkoutBooking = await displayBookingData();
