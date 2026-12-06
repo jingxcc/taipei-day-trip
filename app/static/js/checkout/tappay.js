@@ -33,6 +33,7 @@ const paymentState = {
       checkoutBooking.order?.status === "FAILED"),
   orderStatus: checkoutBooking?.order?.status,
   orderNumber: checkoutBooking?.order?.number,
+  showPaymentFailure: false,
 };
 
 TPDirect.setupSDK(TP_APP_ID, TP_API_KEY, "sandbox");
@@ -110,15 +111,17 @@ function updateConfirmButtonState() {
 
 function displayPaymentStatus() {
   const blocked = !paymentState.canRetry;
-  document.getElementById("paymentStatus").classList.toggle("hidden", !blocked);
-  const message =
-    paymentState.orderStatus === "PAID"
+  document
+    .getElementById("paymentStatus")
+    .classList.toggle("hidden", !blocked && !paymentState.showPaymentFailure);
+  document.getElementById("paymentStatusLink").classList.toggle("hidden", !blocked);
+  document.getElementById("paymentStatusMessage").textContent = blocked
+    ? paymentState.orderStatus === "PAID"
       ? MESSAGES.paymentSucceeded
-      : MESSAGES.paymentPending;
-  document.getElementById("paymentStatusMessage").textContent =
-    paymentState.orderStatus === "PAID"
-      ? message
-      : "付款結果待確認，請勿重新付款。";
+      : "付款結果待確認，請勿重新付款。"
+    : paymentState.showPaymentFailure
+      ? MESSAGES.paymentFailed
+      : "";
   document.querySelector(".confirm-info__btn-text").textContent = blocked
     ? paymentState.orderStatus === "PAID"
       ? "已付款"
@@ -236,7 +239,9 @@ confirmBtn.addEventListener("click", async () => {
   }
 
   paymentState.isSubmitting = true;
+  paymentState.showPaymentFailure = false;
   updateConfirmButtonState();
+  displayPaymentStatus();
 
   showLoader();
   let paymentRequestStarted = false;
@@ -261,6 +266,7 @@ confirmBtn.addEventListener("click", async () => {
       window.location.href = `/thankyou?${params.toString()}`;
     } else if (order.status === "FAILED" && order.payment.status !== 0) {
       paymentState.canRetry = true;
+      paymentState.showPaymentFailure = true;
       alert(result.data.payment.message || MESSAGES.paymentFailed);
     } else {
       throw new Error(MESSAGES.paymentPending);
