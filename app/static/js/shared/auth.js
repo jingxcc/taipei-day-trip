@@ -11,12 +11,12 @@ const dialogMask = document.getElementById("dialogMask");
 const dialogLogIn = document.getElementById("dialogLogIn");
 const logInCloseBtn = dialogLogIn.querySelector(".dialog__close-btn");
 const logInToSignUp = dialogLogIn.querySelector(".dialog__link");
-const logInBtn = document.getElementById("logInBtn");
+const logInForm = dialogLogIn.querySelector(".login-form");
 
 const dialogSignUp = document.getElementById("dialogSignUp");
 const signUpCloseBtn = dialogSignUp.querySelector(".dialog__close-btn");
 const signUpToLogIn = dialogSignUp.querySelector(".dialog__link");
-const signUpBtn = document.getElementById("signUpBtn");
+const signUpForm = dialogSignUp.querySelector(".signup-form");
 
 let activeDialog = "dialogLogIn";
 let isLogin;
@@ -97,7 +97,8 @@ async function getSignUpData() {
 }
 
 // check if sign up succeess
-signUpBtn.addEventListener("click", async () => {
+signUpForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
   try {
     await getSignUpData();
 
@@ -164,7 +165,8 @@ async function getLogInData() {
 }
 
 // check if log in succeess
-logInBtn.addEventListener("click", async () => {
+logInForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
   try {
     const result = await getLogInData();
     localStorage.setItem(LOGIN_TOKEN_STORAGE_KEY, result.token);
@@ -270,6 +272,7 @@ function showDialog() {
   dialogMask.classList.add("block");
   dialogLogIn.classList.add("block");
   document.body.style.overflowY = "hidden";
+  dialogLogIn.querySelector(".login-form__email").focus();
 }
 
 function toggleDialog(targetDialog) {
@@ -280,9 +283,11 @@ function toggleDialog(targetDialog) {
   if (activeDialog === "dialogLogIn") {
     dialogLogIn.classList.add("block");
     dialogSignUp.classList.remove("block");
+    dialogLogIn.querySelector(".login-form__email").focus();
   } else if (activeDialog === "dialogSignUp") {
     dialogLogIn.classList.remove("block");
     dialogSignUp.classList.add("block");
+    dialogSignUp.querySelector(".signup-form__name").focus();
   }
 }
 

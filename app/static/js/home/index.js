@@ -9,6 +9,7 @@ const ATTRACTION_ERROR_MESSAGES = {
 let attractionNextPageNum = DEFAULT_PAGE_NUM;
 let isFetchingData = false;
 const attractionContent = document.getElementById("attractionContent");
+const attractionLoading = document.getElementById("attractionLoading");
 const footer = document.getElementById("footer");
 
 const searchInput = document.getElementById("searchInput");
@@ -125,13 +126,18 @@ async function addAttractionItems(keyword) {
 async function addAttractions(attractionKeyword) {
   if (attractionNextPageNum !== null && !isFetchingData) {
     isFetchingData = true;
+    attractionContent.classList.remove("mb-40");
+    attractionLoading.classList.remove("hidden");
 
     try {
       await addAttractionItems(attractionKeyword);
+      attractionContent.classList.toggle("mb-40", attractionNextPageNum === null);
     } catch (err) {
       attractionContent.textContent = err.message;
+      attractionContent.classList.add("mb-40");
     } finally {
       isFetchingData = false;
+      attractionLoading.classList.add("hidden");
     }
   }
 }

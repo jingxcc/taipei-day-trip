@@ -239,7 +239,7 @@ button {
 
 a:focus-visible,
 button:focus-visible {
-  outline-color: #448899;
+  outline-color: #66aabb;
 }
 
 .default-button {
@@ -725,6 +725,10 @@ footer {
   justify-content: space-between;
   padding: 10px;
   color: #757575;
+}
+
+#attractionLoading {
+  text-align: center;
 }
 
 .attraction {
