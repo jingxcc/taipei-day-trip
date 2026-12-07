@@ -15,6 +15,10 @@ body {
   color: vars.$gray-70;
 }
 
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+
 *,
 *::after,
 *::before {

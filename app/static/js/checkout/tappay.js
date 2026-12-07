@@ -7,6 +7,7 @@ import {
 import env from "../shared/env.js";
 import { hideLoader, showLoader } from "../shared/loading.js";
 import { getAuthHeaders } from "../shared/auth.js";
+import { checkoutBooking } from "./checkout.js";
 
 const TP_APP_ID = env.TP_APP_ID;
 const TP_API_KEY = env.TP_API_KEY;
@@ -16,12 +17,23 @@ const MESSAGES = {
   invalidBookingId: "預訂編號無效，請返回購物車重新選擇",
   requestFailed: "付款請求失敗，請稍後再試",
   paymentFailed: "付款失敗，請重新付款",
+  paymentPending: "付款結果尚未確認，請勿重新付款。\n請至我的訂單查看狀態。",
+  paymentSucceeded: "此行程已付款，請至我的訂單查看。",
 };
 
 const confirmBtn = document.getElementById("confirmBtn");
+const paymentResultDialog = document.getElementById("paymentResultDialog");
+let paymentDialogShown = false;
 const paymentState = {
   canGetPrime: false,
   isSubmitting: false,
+  canRetry:
+    checkoutBooking !== null &&
+    (checkoutBooking.order === null ||
+      checkoutBooking.order?.status === "FAILED"),
+  orderStatus: checkoutBooking?.order?.status,
+  orderNumber: checkoutBooking?.order?.number,
+  showPaymentFailure: false,
 };
 
 TPDirect.setupSDK(TP_APP_ID, TP_API_KEY, "sandbox");
@@ -93,8 +105,65 @@ TPDirect.card.setup({
 function updateConfirmButtonState() {
   const isCardNotReady = !paymentState.canGetPrime;
 
-  confirmBtn.disabled = isCardNotReady || paymentState.isSubmitting;
+  confirmBtn.disabled =
+    isCardNotReady || paymentState.isSubmitting || !paymentState.canRetry;
 }
+
+function displayPaymentStatus() {
+  const blocked = !paymentState.canRetry;
+  document
+    .getElementById("paymentStatus")
+    .classList.toggle("hidden", !blocked && !paymentState.showPaymentFailure);
+  document.getElementById("paymentStatusLink").classList.toggle("hidden", !blocked);
+  document.getElementById("paymentStatusMessage").textContent = blocked
+    ? paymentState.orderStatus === "PAID"
+      ? MESSAGES.paymentSucceeded
+      : "付款結果待確認，請勿重新付款。"
+    : paymentState.showPaymentFailure
+      ? MESSAGES.paymentFailed
+      : "";
+  document.querySelector(".confirm-info__btn-text").textContent = blocked
+    ? paymentState.orderStatus === "PAID"
+      ? "已付款"
+      : "付款結果待確認"
+    : "確認訂購並付款";
+}
+
+function showPaymentPendingDialog() {
+  if (paymentDialogShown) return;
+  paymentDialogShown = true;
+  document.getElementById("paymentResultMessage").textContent =
+    MESSAGES.paymentPending;
+  const orderMessage = document.getElementById("paymentResultOrder");
+  orderMessage.textContent = paymentState.orderNumber
+    ? `訂單編號：${paymentState.orderNumber}`
+    : "";
+  orderMessage.classList.toggle("hidden", !paymentState.orderNumber);
+  paymentResultDialog.showModal();
+}
+
+["paymentResultCloseBtn", "paymentResultStayBtn"].forEach((id) => {
+  document
+    .getElementById(id)
+    .addEventListener("click", () => paymentResultDialog.close());
+});
+paymentResultDialog.addEventListener("close", () => {
+  document.getElementById("paymentStatusLink").focus();
+});
+
+// Initial state
+updateConfirmButtonState();
+displayPaymentStatus();
+if (checkoutBooking && !paymentState.canRetry) showPaymentPendingDialog();
+
+// Returning from the browser's back/forward cache must recheck server state.
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) {
+    paymentState.canRetry = false;
+    updateConfirmButtonState();
+    window.location.reload();
+  }
+});
 
 TPDirect.card.onUpdate(function (update) {
   paymentState.canGetPrime = update.canGetPrime;
@@ -116,29 +185,29 @@ function getTPPrime() {
 }
 
 async function createOrdersAndPay(requestBody) {
-  let apiUrl = `/api/orders`;
-  try {
-    const response = await fetch(apiUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...getAuthHeaders(),
-      },
-      body: JSON.stringify(requestBody),
-    });
+  const response = await fetch("/api/orders", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getAuthHeaders(),
+    },
+    body: JSON.stringify(requestBody),
+  });
 
-    const responseData = await response.json();
-    if (!response.ok) {
-      throw new Error(responseData.message || MESSAGES.requestFailed);
-    }
-    return responseData;
-  } catch (err) {
-    console.error(`Error: ${err}`);
-    throw err;
+  const result = await response.json();
+  if (!response.ok) {
+    const error = new Error(result?.message || MESSAGES.paymentPending);
+    error.code = result?.code;
+    error.retryable = result?.retryable === true;
+    error.order = result?.data;
+    throw error;
   }
+  return result;
 }
 
 confirmBtn.addEventListener("click", async () => {
+  if (confirmBtn.disabled) return;
+
   const contact = {
     name: document.querySelector(".info-form__name").value.trim(),
     email: document.querySelector(".info-form__email").value.trim(),
@@ -152,8 +221,6 @@ confirmBtn.addEventListener("click", async () => {
     alert(MESSAGES.emptyContact);
     return;
   }
-
-  if (confirmBtn.disabled) return;
 
   const bookingId = Number(getLastPathSegment(window.location.pathname));
   if (!Number.isSafeInteger(bookingId) || bookingId <= 0) {
@@ -172,25 +239,61 @@ confirmBtn.addEventListener("click", async () => {
   }
 
   paymentState.isSubmitting = true;
+  paymentState.showPaymentFailure = false;
   updateConfirmButtonState();
+  displayPaymentStatus();
 
   showLoader();
+  let paymentRequestStarted = false;
+  let paymentSucceeded = false;
+  let bookingUnavailable = false;
   try {
     const prime = await getTPPrime();
 
+    // After sending, only an explicit backend result can make retry safe.
+    paymentRequestStarted = true;
+    paymentState.canRetry = false;
     const result = await createOrdersAndPay({ bookingId, prime, contact });
-    if (result.data.payment.status === 0) {
+    const order = result?.data;
+    if (!order?.number || !Number.isInteger(order.payment?.status)) {
+      throw new Error(MESSAGES.paymentPending);
+    }
+    paymentState.orderStatus = order.status;
+    paymentState.orderNumber = order.number;
+    if (order.status === "PAID" && order.payment.status === 0) {
+      paymentSucceeded = true;
       const params = new URLSearchParams({ number: result.data.number });
       window.location.href = `/thankyou?${params.toString()}`;
-    } else {
+    } else if (order.status === "FAILED" && order.payment.status !== 0) {
+      paymentState.canRetry = true;
+      paymentState.showPaymentFailure = true;
       alert(result.data.payment.message || MESSAGES.paymentFailed);
+    } else {
+      throw new Error(MESSAGES.paymentPending);
     }
   } catch (error) {
-    alert(error.message || MESSAGES.requestFailed);
+    bookingUnavailable =
+      error.code === "BOOKING_NOT_FOUND" || error.code === "BOOKING_EXPIRED";
+    paymentState.canRetry = !paymentRequestStarted || error.retryable === true;
+    if (error.order) {
+      paymentState.orderStatus = error.order.status;
+      paymentState.orderNumber = error.order.number;
+    }
+    if (bookingUnavailable || paymentState.canRetry) {
+      alert(error.message || MESSAGES.requestFailed);
+    }
   } finally {
     hideLoader();
 
     paymentState.isSubmitting = false;
     updateConfirmButtonState();
+    if (bookingUnavailable) {
+      window.location.reload();
+    } else {
+      displayPaymentStatus();
+      if (!paymentState.canRetry && !paymentSucceeded) {
+        showPaymentPendingDialog();
+      }
+    }
   }
 });

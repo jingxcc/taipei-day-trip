@@ -29,6 +29,7 @@ MESSAGES = {
     "order_get_failed": "訂單資料取得失敗，請稍後再試",
     "invalid_request": "請提供正確的付款資料",
     "booking_not_found": "找不到這筆預訂",
+    "booking_expired": "行程日期已過，請重新預訂",
     "payment_blocked": "這筆預訂已有處理中的付款或已付款訂單",
     "payment_pending": "付款結果尚未確認，請勿重新付款",
     "payment_succeeded": "付款成功",
@@ -79,8 +80,10 @@ def to_tappay_amount(price: Decimal) -> int:
 def pending_response(order_no, status_code=502):
     return jsonify({
         "error": True,
+        "code": "PAYMENT_PENDING",
+        "retryable": False,
         "message": MESSAGES["payment_pending"],
-        "data": {"number": order_no},
+        "data": {"number": order_no, "status": "PENDING"},
     }), status_code
 
 
@@ -167,7 +170,12 @@ def get_order(login_data, order_no):
 def create_order_and_pay(login_data):
     validated_payment_input = validate_checkout_request(request.get_json(silent=True))
     if validated_payment_input is None:
-        return jsonify({"error": True, "message": MESSAGES["invalid_request"]}), 400
+        return jsonify({
+            "error": True,
+            "code": "INVALID_PAYMENT_REQUEST",
+            "retryable": True,
+            "message": MESSAGES["invalid_request"],
+        }), 400
 
     booking_id, prime, contact = validated_payment_input
     user_id = login_data["data"]["id"]
@@ -193,7 +201,20 @@ def create_order_and_pay(login_data):
             booking = my_cursor.fetchone()
             if booking is None:
                 my_conn.rollback()
-                return jsonify({"error": True, "message": MESSAGES["booking_not_found"]}), 404
+                return jsonify({
+                    "error": True,
+                    "code": "BOOKING_NOT_FOUND",
+                    "retryable": False,
+                    "message": MESSAGES["booking_not_found"],
+                }), 404
+            if booking["visit_date"] < datetime.now(BUSINESS_TIMEZONE).date():
+                my_conn.rollback()
+                return jsonify({
+                    "error": True,
+                    "code": "BOOKING_EXPIRED",
+                    "retryable": False,
+                    "message": MESSAGES["booking_expired"],
+                }), 400
             amount = to_tappay_amount(booking["order_price"])
 
             my_cursor.execute(
@@ -274,8 +295,10 @@ def create_order_and_pay(login_data):
                 my_conn.rollback()
                 return jsonify({
                     "error": True,
+                    "code": "PAYMENT_BLOCKED",
+                    "retryable": False,
                     "message": MESSAGES["payment_blocked"],
-                    "data": {"number": existing["order_no"]},
+                    "data": {"number": existing["order_no"], "status": existing["order_status"]},
                 }), 409
 
             tappay_body = {
@@ -302,6 +325,8 @@ def create_order_and_pay(login_data):
             print(f"Order preparation failed: {err}")
             return jsonify({
                 "error": True,
+                "code": "ORDER_PREPARATION_FAILED",
+                "retryable": True,
                 "message": MESSAGES["order_preparation_failed"],
             }), 500
 
@@ -375,6 +400,8 @@ def create_order_and_pay(login_data):
             )
             return jsonify({
                 "error": True,
+                "code": "PAYMENT_RESULT_SAVE_FAILED",
+                "retryable": False,
                 "message": MESSAGES["payment_result_save_failed"],
                 "data": {"number": order_no},
             }), 500
@@ -382,6 +409,7 @@ def create_order_and_pay(login_data):
         return jsonify({
             "data": {
                 "number": order_no,
+                "status": "PAID" if payment_succeeded else "FAILED",
                 "payment": {
                     "status": payment_result["status"],
                     "message": MESSAGES[

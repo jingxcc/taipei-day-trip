@@ -56,11 +56,11 @@
         <h3 class="info-form__title weight-bold">您的聯絡資訊</h3>
         <div class="info-form__info">
           <span>聯絡姓名：</span>
-          <input type="text" class="info-form__name" />
+          <input type="text" class="info-form__name" maxlength="50" />
         </div>
         <div class="info-form__info">
           <span>連絡信箱：</span>
-          <input type="email" class="info-form__email" />
+          <input type="email" class="info-form__email" maxlength="255" />
         </div>
         <div class="info-form__phone-block">
           <div class="info-form__info">
@@ -125,6 +125,15 @@
         >
           <span class="confirm-info__btn-text">確認訂購並付款</span>
         </button>
+        <div
+          id="paymentStatus"
+          class="mt-20 hidden"
+          role="status"
+          aria-live="polite"
+        >
+          <p id="paymentStatusMessage"></p>
+          <a id="paymentStatusLink" href="/orders">查看我的訂單</a>
+        </div>
       </section>
     </main>
     <section id="bookingErrorState" class="booking__message body mb-40 hidden">
@@ -133,6 +142,41 @@
         >返回購物車</a
       >
     </section>
+    <dialog
+      id="paymentResultDialog"
+      class="dialog__window"
+      aria-labelledby="paymentResultTitle"
+      aria-describedby="paymentResultMessage paymentResultOrder"
+    >
+      <div class="dialog__decorator-bar"></div>
+      <div class="dialog__main">
+        <div class="dialog__header">
+          <h3 id="paymentResultTitle" class="dialog__title weight-bold">
+            付款結果確認中
+          </h3>
+          <button
+            id="paymentResultCloseBtn"
+            class="dialog__close-btn"
+            type="button"
+            aria-label="關閉付款提示"
+          ></button>
+        </div>
+        <p id="paymentResultMessage" class="payment-result__message"></p>
+        <p id="paymentResultOrder" class="payment-result__order hidden"></p>
+        <div class="dialog__actions">
+          <a href="/orders" class="dialog__btn default-button button" autofocus>
+            查看我的訂單
+          </a>
+          <button
+            id="paymentResultStayBtn"
+            class="dialog__btn default-button button dialog__cancel-btn"
+            type="button"
+          >
+            留在此頁
+          </button>
+        </div>
+      </div>
+    </dialog>
     {% include './shared/loading.html' %} {% include './shared/footer.html' %}
   </body>
   <script></script>

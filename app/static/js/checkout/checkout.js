@@ -16,6 +16,7 @@ const DEMO_DATA = {
 };
 
 const BOOKING_ERROR_MESSAGES = {
+  400: "行程日期已過，請返回購物車重新選擇。",
   404: "找不到這筆預訂，請返回購物車重新選擇。",
   500: "預訂資料取得失敗，請稍後再試。",
   default: "無法取得預訂資料，請稍後再試。",
@@ -30,6 +31,7 @@ async function fetchBookingById() {
     const response = await fetch(apiUrl, {
       method: "GET",
       headers: getAuthHeaders(),
+      cache: "no-store",
     });
     const result = await response.json();
 
@@ -101,6 +103,7 @@ async function displayBookingData() {
         bookingData["data"]["attraction"]["address"];
 
       confirmTotal.textContent = formatPrice(bookingData["data"]["price"]);
+      return bookingData.data;
     } else {
       mainContent.classList.add("hidden");
       footer.classList.add("booking-footer--empty");
@@ -116,6 +119,7 @@ async function displayBookingData() {
     document.getElementById("bookingErrorMessage").textContent =
       error.message || BOOKING_ERROR_MESSAGES.default;
   }
+  return null;
 }
 
 async function displayUserData() {
@@ -150,5 +154,5 @@ function displayCardDemoData() {
 
 loginInfo = await checkLogInStatus();
 displayUserData();
-displayBookingData();
 displayCardDemoData();
+export const checkoutBooking = await displayBookingData();

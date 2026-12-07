@@ -66,7 +66,19 @@ function createOrderItem(order) {
   paymentNoteElement.textContent = paymentDisplay.note;
 
   if (order.status === "FAILED") {
-    if (Number.isSafeInteger(order.bookingId) && order.bookingId > 0) {
+    const todayInTaipei = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Taipei",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    if (order.trip.date < todayInTaipei) {
+      paymentNoteElement.textContent = "行程日期已過，請重新預訂。";
+    } else if (
+      Number.isSafeInteger(order.bookingId) &&
+      order.bookingId > 0 &&
+      order.trip.date >= todayInTaipei
+    ) {
       const retryPaymentLink =
         orderFragment.querySelector(".order-card__retry");
       retryPaymentLink.href = `/checkout/${order.bookingId}`;
