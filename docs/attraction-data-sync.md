@@ -33,6 +33,29 @@ MySQL
 7. Execute `insert_attractions.sql`.
 8. Verify the updated data.
 
+## Individual Image Corrections
+
+When an attraction's image URLs change or become unavailable, create a targeted
+migration in `database/migrations/` named `YYYY-MM-DD_description.sql`.
+
+1. Confirm which URLs should be replaced, removed, or retained.
+2. Update the affected images in `data/taipei-api-attractions.json` so future SQL generation uses the corrected URLs.
+3. Write and review the migration, limiting changes to the affected attractions and image URLs.
+4. Export a database backup. In your database GUI, select the `taipei_trip` database, open the migration SQL file, and execute the entire script.
+5. Verify the remaining URLs against the expected result.
+
+Replace the attraction names below with those affected by the migration.
+Confirm that replaced or removed URLs are absent and retained URLs are present.
+An attraction with no images appears with a `NULL` URL.
+
+```sql
+SELECT a.attraction_name, iu.url
+FROM attraction a
+LEFT JOIN image_url iu ON iu.attraction_id = a.id
+WHERE a.attraction_name IN ('景點名稱 1', '景點名稱 2')
+ORDER BY a.attraction_name, iu.id;
+```
+
 ## Verification
 
 ### Verify inactive attractions
