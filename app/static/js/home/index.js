@@ -2,14 +2,18 @@ import { checkLogInStatus } from "../shared/auth.js";
 import { PLACEHOLDER_IMAGE } from "../shared/constants.js";
 
 const DEFAULT_PAGE_NUM = 0;
+const MIN_LOADING_DURATION_MS = 2000;
+const LOADING_HIDE_GRACE_MS = 500;
 const ATTRACTION_ERROR_MESSAGES = {
   default: "景點資料載入失敗，請稍後再試",
 };
 
 let attractionNextPageNum = DEFAULT_PAGE_NUM;
-let isFetchingData = false;
+let loadingStartedAt = 0;
+let loadingHideTimer;
 const attractionContent = document.getElementById("attractionContent");
 const attractionLoading = document.getElementById("attractionLoading");
+const attractionSentinel = document.getElementById("attractionSentinel");
 const footer = document.getElementById("footer");
 
 const searchInput = document.getElementById("searchInput");
@@ -22,7 +26,7 @@ const listBar = document.querySelector(".list-bar");
 const hero = document.querySelector(".hero");
 let listBarScrollWidth = window.innerWidth * 0.5;
 
-async function addAttractionItems(keyword) {
+async function addAttractionItems(keyword, signal) {
   let url = new URL(`${window.location.origin}/api/attractions?`);
   const urlParams = new URLSearchParams(url.search);
   const paramValues = {
@@ -38,8 +42,12 @@ async function addAttractionItems(keyword) {
 
   url += urlParams.toString();
   try {
-    const response = await fetch(url);
+    const response = await fetch(url, { signal });
     const result = await response.json();
+
+    if (signal.aborted) {
+      return;
+    }
 
     if (!response.ok) {
       const error = new Error(ATTRACTION_ERROR_MESSAGES.default);
@@ -113,6 +121,10 @@ async function addAttractionItems(keyword) {
       attractionContent.appendChild(attractionNoResult);
     }
   } catch (err) {
+    if (signal.aborted) {
+      return;
+    }
+
     console.error(`Error: ${err}`);
 
     if (err.status) {
@@ -123,22 +135,62 @@ async function addAttractionItems(keyword) {
   }
 }
 
-async function addAttractions(attractionKeyword) {
-  if (attractionNextPageNum !== null && !isFetchingData) {
-    isFetchingData = true;
-    attractionContent.classList.remove("mb-40");
-    attractionLoading.classList.remove("hidden");
+async function loadAttractionPage(
+  attractionKeyword,
+  signal,
+  { showLoading = true } = {},
+) {
+  attractionContent.classList.remove("mb-40");
+  if (showLoading) {
+    clearTimeout(loadingHideTimer);
+    if (attractionLoading.classList.contains("hidden")) {
+      loadingStartedAt = performance.now();
+      attractionLoading.classList.remove("hidden");
+    }
+  }
 
-    try {
-      await addAttractionItems(attractionKeyword);
-      attractionContent.classList.toggle("mb-40", attractionNextPageNum === null);
-    } catch (err) {
+  try {
+    await addAttractionItems(attractionKeyword, signal);
+    if (!signal.aborted) {
+      attractionContent.classList.toggle(
+        "mb-40",
+        attractionNextPageNum === null,
+      );
+    }
+  } catch (err) {
+    if (!signal.aborted) {
+      attractionNextPageNum = null;
       attractionContent.textContent = err.message;
       attractionContent.classList.add("mb-40");
-    } finally {
-      isFetchingData = false;
-      attractionLoading.classList.add("hidden");
     }
+  }
+
+  if (signal.aborted) {
+    return;
+  }
+
+  const hasNextPage = attractionNextPageNum !== null;
+  const finishLoading = () => {
+    attractionLoading.classList.add("hidden");
+    footer.classList.toggle("hidden", hasNextPage);
+  };
+
+  if (!showLoading) {
+    finishLoading();
+    return;
+  }
+
+  const remainingTime =
+    MIN_LOADING_DURATION_MS - (performance.now() - loadingStartedAt);
+  // Give the observer a chance to start the next page before hiding the loading hint.
+  const hideDelay = Math.max(
+    remainingTime,
+    hasNextPage ? LOADING_HIDE_GRACE_MS : 0,
+  );
+  if (hideDelay > 0) {
+    loadingHideTimer = setTimeout(finishLoading, hideDelay);
+  } else {
+    finishLoading();
   }
 }
 
@@ -149,32 +201,41 @@ function showPlaceholder(imageBlock) {
   imageBlock.querySelector(".card__img-overlay").classList.add("show");
 }
 
-// observer
+// initialize the observer and controller to null
 let attractionObserver = null;
-async function scrollAddAttractions(attractionKeyword) {
+let attractionSearchController = null;
+async function startAttractionPagination(attractionKeyword, firstPageOptions) {
   attractionObserver?.disconnect();
+  attractionSearchController?.abort();
+  attractionSearchController = new AbortController();
+  const { signal } = attractionSearchController;
 
+  footer.classList.add("hidden");
+  attractionContent.replaceChildren();
   attractionNextPageNum = DEFAULT_PAGE_NUM;
-  await addAttractions(attractionKeyword);
+  await loadAttractionPage(attractionKeyword, signal, firstPageOptions);
 
-  if (attractionNextPageNum === null) {
+  if (signal.aborted || attractionNextPageNum === null) {
     return;
   }
 
   const observerOptions = {
     root: null,
-    rootMargin: "0px",
-    threshold: 0.5,
+    rootMargin: "0px 0px 200px 0px",
+    threshold: 0,
   };
 
   const observerScrollCallBack = async (entries, observer) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) {
-        await addAttractions(attractionKeyword);
-      }
-      if (attractionNextPageNum === null) {
-        observer.disconnect();
-      }
+    if (signal.aborted || !entries.at(-1)?.isIntersecting) {
+      return;
+    }
+
+    observer.unobserve(attractionSentinel);
+    await loadAttractionPage(attractionKeyword, signal);
+
+    // Check the new list end even if sentinel never left the observed area.
+    if (!signal.aborted && attractionNextPageNum !== null) {
+      observer.observe(attractionSentinel);
     }
   };
 
@@ -182,29 +243,17 @@ async function scrollAddAttractions(attractionKeyword) {
     observerScrollCallBack,
     observerOptions,
   );
-  attractionObserver.observe(footer);
+  attractionObserver.observe(attractionSentinel);
 }
 
 searchInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
-    let contentRange = document.createRange();
-    contentRange.selectNodeContents(attractionContent);
-    contentRange.deleteContents();
-
-    let inputKeyword = searchInput.value.trim();
-
-    scrollAddAttractions(inputKeyword);
+    startAttractionPagination(searchInput.value.trim());
   }
 });
 
 searchBtn.addEventListener("click", () => {
-  let contentRange = document.createRange();
-  contentRange.selectNodeContents(attractionContent);
-  contentRange.deleteContents();
-
-  let inputKeyword = searchInput.value.trim();
-
-  scrollAddAttractions(inputKeyword);
+  startAttractionPagination(searchInput.value.trim());
 });
 
 async function addListBarItems() {
@@ -256,16 +305,12 @@ listBarNextBtn.addEventListener("click", () => {
 });
 
 listBarList.addEventListener("click", (e) => {
-  let contentRange = document.createRange();
-  contentRange.selectNodeContents(attractionContent);
-  contentRange.deleteContents();
-
   searchInput.value = e.target.textContent;
 
-  scrollAddAttractions(searchInput.value);
+  startAttractionPagination(searchInput.value);
 });
 
 checkLogInStatus();
 
 addListBarItems();
-scrollAddAttractions("");
+startAttractionPagination("", { showLoading: false });

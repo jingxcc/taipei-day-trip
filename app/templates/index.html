@@ -44,9 +44,12 @@
       </button>
     </div>
     <main id="attractionContent" class="home-content container"></main>
-    <p id="attractionLoading" class="container mb-40 hidden" role="status">
+    <p id="attractionLoading" class="home-loading hidden" role="status">
       載入中⋯
     </p>
-    {% include './shared/footer.html' %}
+    <div id="attractionSentinel" aria-hidden="true"></div>
+    {% with hide_footer=true %}
+      {% include './shared/footer.html' %}
+    {% endwith %}
   </body>
 </html>
