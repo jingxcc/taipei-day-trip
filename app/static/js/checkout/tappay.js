@@ -17,7 +17,7 @@ const MESSAGES = {
   invalidBookingId: "預訂編號無效，請返回購物車重新選擇",
   requestFailed: "付款請求失敗，請稍後再試",
   paymentFailed: "付款失敗，請重新付款",
-  paymentPending: "付款結果尚未確認，請勿重新付款。\n請至我的訂單查看狀態。",
+  paymentUnconfirmed: "付款結果尚未確認，請勿重新付款。\n請至我的訂單查看狀態。",
   paymentSucceeded: "此行程已付款，請至我的訂單查看。",
 };
 
@@ -129,11 +129,11 @@ function displayPaymentStatus() {
     : "確認訂購並付款";
 }
 
-function showPaymentPendingDialog() {
+function showPaymentUnconfirmedDialog() {
   if (paymentDialogShown) return;
   paymentDialogShown = true;
   document.getElementById("paymentResultMessage").textContent =
-    MESSAGES.paymentPending;
+    MESSAGES.paymentUnconfirmed;
   const orderMessage = document.getElementById("paymentResultOrder");
   orderMessage.textContent = paymentState.orderNumber
     ? `訂單編號：${paymentState.orderNumber}`
@@ -154,7 +154,7 @@ paymentResultDialog.addEventListener("close", () => {
 // Initial state
 updateConfirmButtonState();
 displayPaymentStatus();
-if (checkoutBooking && !paymentState.canRetry) showPaymentPendingDialog();
+if (checkoutBooking && !paymentState.canRetry) showPaymentUnconfirmedDialog();
 
 // Returning from the browser's back/forward cache must recheck server state.
 window.addEventListener("pageshow", (event) => {
@@ -196,7 +196,7 @@ async function createOrdersAndPay(requestBody) {
 
   const result = await response.json();
   if (!response.ok) {
-    const error = new Error(result?.message || MESSAGES.paymentPending);
+    const error = new Error(result?.message || MESSAGES.paymentUnconfirmed);
     error.code = result?.code;
     error.retryable = result?.retryable === true;
     error.order = result?.data;
@@ -256,7 +256,7 @@ confirmBtn.addEventListener("click", async () => {
     const result = await createOrdersAndPay({ bookingId, prime, contact });
     const order = result?.data;
     if (!order?.number || !Number.isInteger(order.payment?.status)) {
-      throw new Error(MESSAGES.paymentPending);
+      throw new Error(MESSAGES.paymentUnconfirmed);
     }
     paymentState.orderStatus = order.status;
     paymentState.orderNumber = order.number;
@@ -269,7 +269,7 @@ confirmBtn.addEventListener("click", async () => {
       paymentState.showPaymentFailure = true;
       alert(result.data.payment.message || MESSAGES.paymentFailed);
     } else {
-      throw new Error(MESSAGES.paymentPending);
+      throw new Error(MESSAGES.paymentUnconfirmed);
     }
   } catch (error) {
     bookingUnavailable =
@@ -292,7 +292,7 @@ confirmBtn.addEventListener("click", async () => {
     } else {
       displayPaymentStatus();
       if (!paymentState.canRetry && !paymentSucceeded) {
-        showPaymentPendingDialog();
+        showPaymentUnconfirmedDialog();
       }
     }
   }
