@@ -11,7 +11,7 @@ from app.db import my_pool
 
 API_DATA_PATH = BASE_DIR / "data" / "taipei-api-attractions.json"
 MAPPING_PATH = BASE_DIR / "data" / "attraction-manual-mapping.json"
-OUTPUT_SQL_PATH = BASE_DIR / "database" / "insert_attractions.sql"
+OUTPUT_SQL_PATH = BASE_DIR / "database" / "attraction-sync" / "insert_attractions.sql"
 
 
 def load_json(path):
@@ -292,6 +292,8 @@ def main():
     finally:
         if "my_conn" in locals():
             my_conn.close()
+
+    OUTPUT_SQL_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     with OUTPUT_SQL_PATH.open("w", encoding="utf-8") as file:
         file.write("\n".join(sql_lines))
