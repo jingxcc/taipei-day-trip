@@ -7,7 +7,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 API_DATA_PATH = BASE_DIR / "data" / "taipei-api-attractions.json"
 COMPARE_REPORT_PATH = BASE_DIR / "data" / "attraction-compare-report.json"
 MAPPING_PATH = BASE_DIR / "data" / "attraction-manual-mapping.json"
-OUTPUT_SQL_PATH = BASE_DIR / "database" / "update_attractions.sql"
+OUTPUT_SQL_PATH = BASE_DIR / "database" / "attraction-sync" / "update_attractions.sql"
 
 
 # Category is maintained manually and is not synchronized with the latest Taipei Open API.

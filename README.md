@@ -1,6 +1,6 @@
 # [台北一日遊 Taipei Day Trip](http://44.219.151.161:3000/)
 
-A Taipei travel attraction website features searching, booking, and payment with TayPay
+A Taipei travel attraction website features searching, booking, and payment with TapPay
 
 - Testing Account
 
@@ -10,9 +10,14 @@ A Taipei travel attraction website features searching, booking, and payment with
 
 - Testing Card Info
 
-  | Card Number           | Expiration Date | CVV   |
-  | --------------------- | --------------- | ----- |
-  | `4242-4242-4242-4242` | `12/34`         | `123` |
+  | Expected Result    | Card Number           | Expiration Date | CVV   |
+  | ------------------ | --------------------- | --------------- | ----- |
+  | Payment successful | `4242-4242-4242-4242` | `12/34`         | `123` |
+  | Payment failed     | `4242-4216-0218-4242` | `12/34`         | `123` |
+
+  These cards are for TapPay sandbox testing only. See [TapPay test cards](https://docs.tappaysdk.com/tutorial/zh/reference.html#test-card).
+
+  To test payment retry, submit with the failure card first, then retry with the success card.
 
 ## Tech Stack
 
@@ -25,10 +30,14 @@ A Taipei travel attraction website features searching, booking, and payment with
 ### Back-end
 
 - Python
-  - Flask
-  - Blueprint
-  - JWT Authentication
+- Flask (Blueprints)
+- JWT Authentication (PyJWT)
+- Argon2 Password Hashing (argon2-cffi)
 - MySQL
+
+### Payment Integration
+
+- TapPay SDK and Payment API (Sandbox)
 
 ### Deployment
 
@@ -37,48 +46,70 @@ A Taipei travel attraction website features searching, booking, and payment with
 
 ## Main Features
 
-- Synchronize attraction data from the latest Taipei Open API.
-- Filter data and book a trip
-  ![filter-booking](./app/static/images/README/booking.gif)
-- Infinite scroll for attractions
-  ![inifinte-scroll](./app/static/images/README/inifinite.gif)
-- Integrate payment with TayPay
-  ![taypay](./app/static/images/README/tappay.gif)
+- **Member Accounts** — Sign up, sign in, and access personal bookings and orders.
+
+  ![Member account registration and sign-in](./app/static/images/README/member-accounts.gif)
+
+- **Attraction Discovery** — Search attractions by name or MRT station and browse results with infinite scrolling.
+
+  ![Attraction search and browsing](./app/static/images/README/attraction-discovery.gif)
+
+- **Trip Booking** — Select a visit date and time slot, add trips to the cart, and choose a trip for checkout.
+
+  ![Trip booking and cart](./app/static/images/README/trip-booking.gif)
+
+- **Payment** — Pay through TapPay Sandbox and view the payment result.
+
+  ![TapPay sandbox payment](./app/static/images/README/tappay-payment.gif)
+
+- **Order Status & Payment Retry** — View order details and payment status, retry failed payments, and prevent repeat payment attempts while the payment result is pending.
+
+  Failed payment retry:
+
+  ![Retry a failed payment](./app/static/images/README/payment-retry.gif)
+
+  Pending payment protection:
+
+  ![Pending payment status and retry restrictions](./app/static/images/README/payment-pending.gif)
 
 ## Data Synchronization
 
-Attraction data is synchronized with the latest Taipei Open API.
+Attraction data was updated using the Taipei Open API.
 
-For synchronization details, mapping rules, and update workflow, see:
+For the synchronization workflow and mapping rules, see:
 
-- [`docs/attraction-data-sync.md`](./docs/attraction-data-sync.md)
-- [`docs/attraction-mapping-rules.md`](./docs/attraction-mapping-rules.md.md)
+- [Data synchronization](./docs/attraction-data-sync.md)
+- [Attraction mapping rules](./docs/attraction-mapping-rules.md)
 
 ## Project Structure
 
 ```text
 app/
-├── routes/         # Flask API routes
-├── static/         # Images, JavaScript, and SCSS
-├── templates/      # HTML templates
-├── app.py          # Application entry point
-└── db.py           # MySQL connection pool
+├── routes/              # Flask API routes
+├── static/
+│   ├── images/          # Website images and README assets
+│   ├── js/              # Page scripts and shared modules
+│   └── scss/            # SCSS source and compiled CSS
+├── templates/           # HTML templates and shared components
+├── app.py               # Flask application and page routes
+└── db.py                # MySQL connection pool
 
-data/               # Seed data and synchronization resources
+data/                    # Attraction datasets, mappings, and comparison reports
 
 database/
-├── migrations/     # One-time database migrations
-├── tables/         # Database schema
-├── update_attractions.sql
-├── insert_attractions.sql
-└── taipei_trip.sql # Database export
+├── migrations/          # One-time database migrations
+├── tables/              # Table definitions
+├── attraction-sync/     # SQL scripts used for attraction data synchronization
+│   ├── update_attractions.sql
+│   └── insert_attractions.sql
+└── taipei_trip.sql      # Database export
 
-docs/               # Synchronization documentation
-scripts/            # Attraction synchronization scripts
+docs/                    # Data synchronization, order flow, and migration guides
+scripts/                 # Data synchronization and migration scripts
 
-deploy.sh
-dev.sh
-requirements.txt
+deploy.sh                # EC2 deployment script
+dev.sh                   # Local development startup script
+requirements.txt         # Python dependencies
 ```
 
 ## EC2 Environment Setup
@@ -129,4 +160,3 @@ Expected:
 
 - Name: Xiao-Jing Chen 陳筱靜
 - Email: vera.xj.chen@gmail.com
-- LinkedIn: [in/vera-xj-chen](https://www.linkedin.com/in/vera-xj-chen/)
