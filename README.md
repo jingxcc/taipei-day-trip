@@ -8,6 +8,8 @@ A Taipei travel attraction website features searching, booking, and payment with
   | --------------- | -------- |
   | `test@test.com` | `test`   |
 
+  - [Pending Payment Demo](http://44.219.151.161:3000/checkout/38) — Sign in with the testing account to view a pending order with payment retries disabled.
+
 - Testing Card Info
 
   | Expected Result    | Card Number           | Expiration Date | CVV   |
